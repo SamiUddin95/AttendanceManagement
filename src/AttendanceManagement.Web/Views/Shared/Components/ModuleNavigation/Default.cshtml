@@ -15,6 +15,7 @@
 
     var adminSubPages = new[]
     {
+        new { Title = "Payroll", Icon = "bi-cash-stack", Area = "Administrator", Controller = "Payroll", Action = "Index" },
         new { Title = "Company",            Icon = "bi-building-gear",   Area = "Administrator", Controller = "Company",          Action = "Index"  },
         new { Title = "LookUp",             Icon = "bi-list-check",      Area = "Administrator", Controller = "Dashboard",        Action = "Lookups"},
         new { Title = "Shift",              Icon = "bi-clock",           Area = "Administrator", Controller = "Shift",            Action = "Index"  },
@@ -39,6 +40,8 @@
 
     var genEmployeeSubPages = new[]
     {
+        new { Title = "My Payslips", Icon = "bi-receipt", Area = "Administrator", Controller = "Payroll", Action = "Payslips" },
+        new { Title = "Payroll Workspace", Icon = "bi-cash-stack", Area = "Administrator", Controller = "Payroll", Action = "Index" },
         new { Title = "My Shift", Icon = "bi-clock-history", Area = "Administrator", Controller = "GenEmployee", Action = "MyShift" },
         new { Title = "View Calendar",     Icon = "bi-calendar-week",  Area = "Administrator", Controller = "GenEmployee", Action = "ViewCalendar"    },
         new { Title = "Change Password",   Icon = "bi-shield-lock",    Area = "Administrator", Controller = "GenEmployee", Action = "ChangePassword"  },
@@ -51,6 +54,7 @@
 
     var genInchargeSubPages = new[]
     {
+        new { Title = "Overtime Approval", Icon = "bi-clock-history", Area = "Administrator", Controller = "Payroll", Action = "Overtime" },
         new { Title = "Team Calendar",       Icon = "bi-calendar-week",   Area = "Administrator", Controller = "GenIncharge", Action = "ViewCalendar"       },
         new { Title = "Team Members",        Icon = "bi-people",           Area = "Administrator", Controller = "GenIncharge", Action = "TeamMembers"        },
         new { Title = "Employee View",       Icon = "bi-person-lines-fill",Area = "Administrator", Controller = "GenIncharge", Action = "EmployeeView"       },
@@ -111,7 +115,7 @@
     }
     else if (string.Equals(module.Name, "GenEmployee", StringComparison.OrdinalIgnoreCase))
     {
-        var isDropdownActive = genEmployeeSubPages.Any(p => IsActive(p.Area, p.Controller, p.Action));
+        var isDropdownActive = genEmployeeSubPages.Any(p => IsActive(p.Area, p.Controller, p.Action)) && !(currentController == "Payroll" && currentAction == "Index" && Model.Any(m => m.Name == "Administrator"));
         <div class="dropdown">
             <button class="nav-link dropdown-toggle @(isDropdownActive ? "active" : "")" type="button" data-bs-toggle="dropdown">
                 <i class="bi @module.Icon me-1"></i>@module.DisplayName

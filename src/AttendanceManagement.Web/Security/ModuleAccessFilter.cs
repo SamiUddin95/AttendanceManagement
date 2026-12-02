@@ -31,6 +31,7 @@ public sealed class ModuleAccessFilter(AttendanceDbContext db) : IAsyncActionFil
             }
         }
         var user = context.HttpContext.User;
+        db.AuditActor = (user.FindFirstValue("IsEmployee") == "true" ? "employee:" : "admin:") + user.FindFirstValue(ClaimTypes.NameIdentifier);
         var area = context.RouteData.Values["area"]?.ToString();
         if (string.IsNullOrEmpty(area)) { await next(); return; }
         if (user.Identity?.IsAuthenticated != true) { context.Result = new ChallengeResult(); return; }
@@ -48,6 +49,8 @@ public sealed class ModuleAccessFilter(AttendanceDbContext db) : IAsyncActionFil
         db.RestrictToCompanyId = companyId;
         var controller = context.RouteData.Values["controller"]?.ToString();
         if (controller == "Company") { context.Result = new ForbidResult(); return; }
+        // Payroll performs explicit capability checks for every action, including employee-only payslips.
+        if (controller == "Payroll") { await next(); return; }
         var action = context.RouteData.Values["action"]?.ToString() ?? "";
         if (controller == "Dashboard" && action == "Index")
         { context.Result = new RedirectToActionResult("Index", "InOutTimings", new { area = "Administrator" }); return; }

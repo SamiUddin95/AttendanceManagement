@@ -1,0 +1,7 @@
+@using AttendanceManagement.Domain.Entities
+@model List<PayrollInput>
+<partial name="_Messages" />
+@{ViewData["Title"]="Overtime approval";ViewData["HidePageHeader"]=true;var employees=(List<Employee>)ViewBag.Employees;}
+<h2 class="h4">Overtime approval</h2><p class="text-muted">Review overtime submitted for your team. Your own submissions must be approved by another authorized person.</p>
+@if(!Model.Any()){<div class="card card-body">No overtime requests are waiting for your approval.</div>}
+<div class="table-responsive"><table class="table"><thead><tr><th>Employee</th><th>Payroll period</th><th>Hours</th><th>Rate (PKR/hour)</th><th></th></tr></thead><tbody>@foreach(var input in Model){var employee=employees.First(e=>e.Id==input.EmployeeId);<tr><td>@employee.EmployeeNo — @employee.Name</td><td>#@input.PeriodId</td><td>@input.ApprovedOvertimeHours</td><td>@input.OvertimeRate.ToString("N2")</td><td><form asp-action="ApproveOvertime" method="post"><input name="id" type="hidden" value="@input.Id" /><button class="btn btn-primary btn-sm">Approve overtime</button></form></td></tr>}</tbody></table></div>

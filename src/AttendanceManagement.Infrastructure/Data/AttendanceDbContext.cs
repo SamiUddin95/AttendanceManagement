@@ -6,14 +6,47 @@ namespace AttendanceManagement.Infrastructure.Data;
 
 public class AttendanceDbContext : DbContext
 {
+    public DbSet<PayrollPeriod> PayrollPeriods => Set<PayrollPeriod>();
+    public DbSet<PayrollPolicy> PayrollPolicies => Set<PayrollPolicy>();
+    public DbSet<PayrollLeaveRule> PayrollLeaveRules => Set<PayrollLeaveRule>();
+    public DbSet<PayrollAttendanceResolution> PayrollAttendanceResolutions => Set<PayrollAttendanceResolution>();
+    public DbSet<PayrollLoan> PayrollLoans => Set<PayrollLoan>();
+    public DbSet<PayrollLoanRecovery> PayrollLoanRecoveries => Set<PayrollLoanRecovery>();
+    public DbSet<PayrollAdjustment> PayrollAdjustments => Set<PayrollAdjustment>();
+    public DbSet<PayrollRoleGrant> PayrollRoleGrants => Set<PayrollRoleGrant>();
+    public DbSet<PayrollAudit> PayrollAudits => Set<PayrollAudit>();
+    public DbSet<SalaryComponent> SalaryComponents => Set<SalaryComponent>();
+    public DbSet<PayrollInput> PayrollInputs => Set<PayrollInput>();
+    public DbSet<PayrollPayslip> PayrollPayslips => Set<PayrollPayslip>();
     // Set for delegated employee requests; company superusers retain the existing global administration scope.
     public Guid? RestrictToCompanyId { get; set; }
+    public string AuditActor { get; set; } = "system";
 
     private void ApplyCompanyFilter<TEntity>(ModelBuilder modelBuilder) where TEntity : class
         => modelBuilder.Entity<TEntity>().HasQueryFilter(e => !RestrictToCompanyId.HasValue || EF.Property<Guid>(e, "CompanyId") == RestrictToCompanyId.GetValueOrDefault());
 
-    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    public override int SaveChanges() => SaveChangesAsync().GetAwaiter().GetResult();
+    public override int SaveChanges(bool acceptAllChangesOnSuccess) => SaveChangesAsync(acceptAllChangesOnSuccess).GetAwaiter().GetResult();
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => SaveChangesAsync(true, cancellationToken);
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        var ownsTransaction = Database.IsSqlServer() && Database.CurrentTransaction == null;
+        await using var transaction = ownsTransaction ? await Database.BeginTransactionAsync(cancellationToken) : null;
+        await AcquirePayrollWriteLockAsync(cancellationToken);
+        var count = await SaveCheckedAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (transaction != null) await transaction.CommitAsync(cancellationToken);
+        return count;
+    }
+
+    public async Task AcquirePayrollWriteLockAsync(CancellationToken cancellationToken = default)
+    {
+        if (Database.IsSqlServer())
+            await Database.ExecuteSqlRawAsync("DECLARE @result int; EXEC @result = sys.sp_getapplock @Resource=N'AttendanceManagement.Write', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=15000; IF @result < 0 THROW 51000, 'Another attendance or payroll update is in progress. Retry shortly.', 1;", cancellationToken);
+    }
+
+    private async Task<int> SaveCheckedAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+    {
+        await PayrollLockGuard.CheckAsync(this, cancellationToken);
         if (RestrictToCompanyId.HasValue)
         {
             foreach (var entry in ChangeTracker.Entries().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToList())
@@ -32,7 +65,7 @@ public class AttendanceDbContext : DbContext
                 }
             }
         }
-        return await base.SaveChangesAsync(cancellationToken);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
     public AttendanceDbContext(DbContextOptions<AttendanceDbContext> options) : base(options)
     {
@@ -71,6 +104,18 @@ public class AttendanceDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<PayrollPeriod>().HasIndex(x => new { x.CompanyId, x.Year, x.Month }).IsUnique();
+        modelBuilder.Entity<PayrollPolicy>().HasIndex(x => x.CompanyId).IsUnique();
+        modelBuilder.Entity<PayrollLeaveRule>().HasIndex(x => new { x.CompanyId, x.LeaveType }).IsUnique();
+        modelBuilder.Entity<PayrollAttendanceResolution>().HasIndex(x => new { x.CompanyId, x.PeriodId, x.EmployeeId, x.Date }).IsUnique();
+        modelBuilder.Entity<PayrollLoan>().HasIndex(x => new { x.CompanyId, x.Reference }).IsUnique();
+        modelBuilder.Entity<PayrollLoanRecovery>().HasIndex(x => new { x.CompanyId, x.LoanId, x.PeriodId }).IsUnique();
+        modelBuilder.Entity<PayrollRoleGrant>().HasIndex(x => new { x.CompanyId, x.RoleId, x.Capability }).IsUnique();
+        modelBuilder.Entity<PayrollInput>().HasIndex(x => new { x.CompanyId, x.PeriodId, x.EmployeeId }).IsUnique();
+        modelBuilder.Entity<PayrollPayslip>().HasIndex(x => new { x.CompanyId, x.PeriodId, x.EmployeeId }).IsUnique();
+        foreach (var type in new[] { typeof(SalaryComponent), typeof(PayrollInput), typeof(PayrollPayslip), typeof(PayrollPolicy), typeof(PayrollLoan), typeof(PayrollLoanRecovery), typeof(PayrollAdjustment) })
+            foreach (var property in type.GetProperties().Where(p => p.PropertyType == typeof(decimal) || p.PropertyType == typeof(decimal?)))
+                modelBuilder.Entity(type).Property(property.Name).HasPrecision(18, 4);
 
         foreach (var type in modelBuilder.Model.GetEntityTypes().Where(t => t.FindProperty("CompanyId")?.ClrType == typeof(Guid)).ToList())
             GetType().GetMethod(nameof(ApplyCompanyFilter), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!

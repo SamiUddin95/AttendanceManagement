@@ -9,6 +9,10 @@ public sealed class DatabaseConflictFilter : IExceptionFilter
 {
     public void OnException(ExceptionContext context)
     {
+        if (context.Exception is AttendanceManagement.Domain.Entities.PayrollRuleException payroll)
+        {
+            context.Result = new ConflictObjectResult(payroll.Message); context.ExceptionHandled = true; return;
+        }
         if (context.Exception is UnauthorizedAccessException)
         {
             context.Result = new ForbidResult(); context.ExceptionHandled = true; return;

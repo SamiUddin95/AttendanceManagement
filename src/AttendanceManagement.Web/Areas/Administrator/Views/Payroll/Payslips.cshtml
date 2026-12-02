@@ -1,0 +1,11 @@
+@model List<AttendanceManagement.Domain.Entities.PayrollPayslip>
+<partial name="_Messages" />
+@{ViewData["Title"]="My payslips";ViewData["HidePageHeader"]=true;}
+<h2 class="h4">My payslips</h2>
+@if(ViewBag.AdministratorAccount == true){
+<div class="card card-body"><p>Company administrator accounts do not have personal payslips. Sign in through Employee Login to view your own finalized payslips.</p><a asp-action="Index">Back to payroll workspace</a></div>
+return;
+}
+<p class="text-muted">Only your finalized payslips are shown.</p>
+@if(!Model.Any()){<div class="card card-body">No approved payslips are available yet.</div>}
+@foreach(var s in Model){<div class="card card-body mb-3"><a asp-action="Payslip" asp-route-id="@s.Id">Payslip #@s.Id</a><span>Net pay: PKR @s.Net.ToString("N2")</span></div>}
