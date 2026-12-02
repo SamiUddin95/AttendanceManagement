@@ -14,12 +14,43 @@ using Xunit;
 public class ModuleAccessFilterTests
 {
     [Theory]
+    [InlineData("Assign", true, false, true)]
+    [InlineData("Create", true, false, true)]
+    [InlineData("Edit", true, false, true)]
+    [InlineData("Assign", false, false, false)]
+    [InlineData("Delete", true, false, false)]
+    [InlineData("Delete", true, true, true)]
+    public async Task ModuleViewAllowsCreateAndUpdateButProtectsDelete(string action, bool view, bool delete, bool expected)
+    {
+        await using var db = CreateDatabase();
+        var company = new Company { Name = "Test Hospital" };
+        var employee = new Employee { Id = 100, EmployeeNo = "TEST", Name = "Test", Company = company };
+        var role = new Role { Name = "Scheduler", IsActive = true };
+        var module = new Module { Name = "GroupShiftAssign", Area = "Administrator", Controller = "GroupShiftAssign", IsActive = true };
+        db.AddRange(employee, role, module);
+        db.RoleModules.Add(new RoleModule { Role = role, Module = module, CanView = view, CanCreate = false, CanEdit = false, CanDelete = delete });
+        db.RoleAssignments.Add(new RoleAssignment { Company = company, Role = role, Employee = employee, AssignmentType = "Individual", IsActive = true });
+        await db.SaveChangesAsync();
+        var context = CreateContext(employee.Id, company.Id, "POST");
+        context.RouteData.Values["controller"] = "GroupShiftAssign";
+        context.RouteData.Values["action"] = action;
+        var executing = new ActionExecutingContext(context, new List<IFilterMetadata>(), new Dictionary<string, object?>(), new object());
+        var invoked = false;
+        await new ModuleAccessFilter(db).OnActionExecutionAsync(executing, () => {
+            invoked = true;
+            return Task.FromResult(new ActionExecutedContext(context, new List<IFilterMetadata>(), new object()));
+        });
+        Assert.Equal(expected, invoked);
+        if (!expected) Assert.IsType<ForbidResult>(executing.Result);
+    }
+
+    [Theory]
     [InlineData("Individual", true, true, true, "GET", true)]
     [InlineData("Group", true, true, true, "GET", true)]
     [InlineData("Individual", false, true, true, "GET", false)]
     [InlineData("Individual", true, false, true, "GET", false)]
     [InlineData("Individual", true, true, false, "GET", false)]
-    [InlineData("Individual", true, true, true, "POST", false)]
+    [InlineData("Individual", true, true, true, "POST", true)]
     [InlineData("None", true, true, true, "GET", false)]
     public async Task InchargeWithoutTeamHonorsRolePermissions(string assignmentType, bool canView,
         bool roleActive, bool assignmentActive, string method, bool expectedAccess)

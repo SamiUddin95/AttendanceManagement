@@ -1,0 +1,29 @@
+@model AttendanceManagement.Domain.Entities.Shift
+@functions {
+    string Duration(TimeSpan? value) => value.HasValue && value.Value > TimeSpan.Zero ? $"{(int)value.Value.TotalHours}h {value.Value.Minutes:D2}m" : "—";
+}
+<div class="table-responsive">
+<table class="table align-middle mb-0" data-no-pagination>
+    <thead><tr><th>Day</th><th>Schedule</th><th>Duration</th><th>Lunch</th><th>Prayer</th><th>Tea</th></tr></thead>
+    <tbody>
+    @foreach (var day in Model.ShiftDays.OrderBy(d => ((int)d.DayOfWeek + 6) % 7))
+    {
+        <tr><th scope="row">@day.DayOfWeek</th><td>
+        @if (day.IsWorking)
+        {
+            @if (day.StartTime.HasValue && day.Duration.HasValue)
+            {
+                var end = day.StartTime.Value + day.Duration.Value;
+                <span class="text-nowrap">@day.StartTime.Value.ToString(@"hh\:mm") – @end.ToString(@"hh\:mm")</span>
+                @if (end.TotalDays >= 1) { <small class="d-block text-muted">Ends next day</small> }
+            }
+            else { <span>Hours not configured</span> }
+            @if (day.IsFlexible) { <small class="d-block text-muted">Flexible · In @Duration(day.FlexiIn) / Out @Duration(day.FlexiOut)</small> }
+        }
+        else { <span class="text-muted">@(day.IsSunday ? "Sunday off" : day.IsHoliday ? "Holiday" : day.IsAlternate ? "Alternate" : day.IsOther ? "Other" : "Not configured")</span> }
+        </td><td>@(day.IsWorking ? Duration(day.Duration) : "—")</td><td>@(day.IsWorking ? Duration(day.LunchBreak) : "—")</td><td>@(day.IsWorking ? Duration(day.PrayerBreak) : "—")</td><td>@(day.IsWorking ? Duration(day.TeaBreak) : "—")</td></tr>
+    }
+    </tbody>
+</table>
+</div>
+<p class="small text-muted mt-3 mb-0">Times use the 24-hour clock. End times show start time plus shift duration; breaks are listed separately. Public holidays and approved leave are shown in your calendar.</p>

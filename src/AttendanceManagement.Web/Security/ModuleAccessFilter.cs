@@ -67,9 +67,9 @@ public sealed class ModuleAccessFilter(AttendanceDbContext db) : IAsyncActionFil
             .Select(r => r.RoleId);
         var permissions = await db.RoleModules.Where(r => roleIds.Contains(r.RoleId) && r.Module!.IsActive && r.CanView &&
             (r.Module.Name == "Administrator" || (r.Module.Area == area && r.Module.Controller == controller))) .ToListAsync();
-        var read = HttpMethods.IsGet(context.HttpContext.Request.Method) || action is "Search" or "LoadGroupEmployees";
-        var allowed = permissions.Any(p => read || (action.StartsWith("Delete") ? p.CanDelete :
-            action is "Create" || action.StartsWith("Add") ? p.CanCreate : p.CanEdit));
+        // View grants module access, including create and update operations.
+        // Deletion remains a separately granted permission.
+        var allowed = permissions.Any(p => !action.StartsWith("Delete", StringComparison.OrdinalIgnoreCase) || p.CanDelete);
         context.Result = allowed ? null : new ForbidResult();
         if (allowed) await next();
     }

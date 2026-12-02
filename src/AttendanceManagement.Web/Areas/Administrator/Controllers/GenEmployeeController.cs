@@ -41,6 +41,32 @@ public class GenEmployeeController : Controller
         return View();
     }
 
+    public async Task<IActionResult> MyShift()
+    {
+        var employee = await _context.Employees.AsNoTracking().ForUser(User).FirstOrDefaultAsync();
+        if (employee == null) return Forbid();
+        var today = DateTime.UtcNow.AddHours(5).Date;
+        var schedules = _context.EmployeeShiftSchedules.AsNoTracking()
+            .Where(s => s.EmployeeId == employee.Id && s.CompanyId == employee.CompanyId && s.IsActive
+                && s.Shift != null && s.Shift.CompanyId == employee.CompanyId)
+            .Include(s => s.Shift)!.ThenInclude(s => s!.ShiftDays);
+        var current = await schedules.Where(s => s.EffectiveFrom <= today)
+            .OrderByDescending(s => s.EffectiveFrom).ThenByDescending(s => s.Id).FirstOrDefaultAsync();
+        var model = new AttendanceManagement.Web.ViewModels.Shifts.MyShiftViewModel
+        {
+            Current = current?.Shift,
+            EffectiveFrom = current?.EffectiveFrom,
+            Upcoming = await schedules.Where(s => s.EffectiveFrom > today).OrderBy(s => s.EffectiveFrom).ToListAsync()
+        };
+        if (current == null && employee.ShiftId.HasValue && (!employee.AssignedShiftDate.HasValue || employee.AssignedShiftDate.Value.Date <= today))
+        {
+            model.Current = await _context.Shifts.AsNoTracking().Include(s => s.ShiftDays)
+                .FirstOrDefaultAsync(s => s.Id == employee.ShiftId && s.CompanyId == employee.CompanyId);
+            model.EffectiveFrom = employee.AssignedShiftDate;
+        }
+        return View(model);
+    }
+
     public async Task<IActionResult> LeaveFlexisChart()
     {
         var userName = User.Identity?.Name;

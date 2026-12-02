@@ -1,0 +1,33 @@
+@model AttendanceManagement.Web.ViewModels.Shifts.MyShiftViewModel
+@{
+    ViewData["Title"] = "My Shift";
+    ViewData["HidePageHeader"] = true;
+}
+<div class="mb-4"><h2 class="h4 mb-1">My Shift</h2><p class="text-muted mb-0">Your working hours and upcoming shift changes. Contact your incharge if a change is needed.</p></div>
+<section class="card shadow-sm mb-4">
+    <div class="card-body">
+        <span class="badge bg-success mb-2">Current schedule</span>
+        @if (Model.Current == null)
+        {
+            <h3 class="h5">No current shift assigned</h3><p class="text-muted mb-0">Your assigned schedule will appear here when available.</p>
+        }
+        else
+        {
+            <h3 class="h5">@Model.Current.Name</h3>
+            <p class="text-muted">@(Model.EffectiveFrom.HasValue ? $"Effective from {Model.EffectiveFrom:dd MMM yyyy}" : "Default assigned shift")</p>
+            <partial name="_MyShiftDays" model="Model.Current" />
+        }
+    </div>
+</section>
+<h3 class="h5 mb-3">Upcoming changes</h3>
+@if (!Model.Upcoming.Any())
+{
+    <p class="text-muted">No upcoming shift changes scheduled.</p>
+}
+@foreach (var assignment in Model.Upcoming)
+{
+    <details class="card mb-3">
+        <summary class="card-header p-3"><strong>@assignment.Shift!.Name</strong><span class="ms-3 text-muted">From @assignment.EffectiveFrom.ToString("dd MMM yyyy")</span></summary>
+        <div class="card-body"><partial name="_MyShiftDays" model="assignment.Shift" /></div>
+    </details>
+}
